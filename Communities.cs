@@ -113,7 +113,7 @@ namespace GCStats
                 var webUrlBuffer = new List<string>(Globals.RowGroupBatchSize);
                 var sensitivityLabelIdBuffer = new List<string>(Globals.RowGroupBatchSize);
                 var creationDateBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
-                var lastActivityDateBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
+                var lastActivityDateBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
                 var lastActivityDateSharePointBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
                 var lastActivityDateTeamsBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
                 var lastActivityDateMembershipChangeBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
@@ -214,7 +214,7 @@ namespace GCStats
                         {
                             if (group.Id != null && !exceptionGroupsArray.Contains(group.Id))
                             {
-                                var lastActivityDate = group.CreatedDateTime?.UtcDateTime ?? DateTime.MinValue;
+                                var lastActivityDate = group.CreatedDateTime?.UtcDateTime ?? null;
                                 var site = await graph.Groups[group.Id].Sites["root"].GetAsync();
 
                                 // Find the team owner/members
