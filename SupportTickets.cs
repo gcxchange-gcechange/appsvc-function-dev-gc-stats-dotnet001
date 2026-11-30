@@ -71,7 +71,7 @@ namespace GCStats
             var subjectField = new DataField<string?>("Subject");
             var statusField = new DataField<string?>("Status");
             var createdAtField = new DataField<DateTime>("CreatedAt");
-            var updatedAtField = new DataField<DateTime>("UpdatedAt");
+            var updatedAtField = new DataField<DateTime?>("UpdatedAt");
             var dueByField = new DataField<DateTime?>("DueBy");
             var frDueByField = new DataField<DateTime?>("FrDueBy");
             var resolutionCodeField = new DataField<string>("ResolutionCode");
