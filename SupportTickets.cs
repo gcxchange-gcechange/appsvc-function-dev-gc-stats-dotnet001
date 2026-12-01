@@ -88,7 +88,7 @@ namespace GCStats
             var subjectFieldBuffer = new List<string?>(Globals.RowGroupBatchSize);
             var statusFieldBuffer = new List<string?>(Globals.RowGroupBatchSize);
             var createdAtFieldBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
-            var resolutionCodeFieldBuffer = new List<string>(Globals.RowGroupBatchSize);
+            var resolutionCodeFieldBuffer = new List<string?>(Globals.RowGroupBatchSize);
             var subTypesFieldBuffer = new List<string?>(Globals.RowGroupBatchSize);
             var snapshotDateBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
             var updatedAtFieldBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
@@ -115,6 +115,7 @@ namespace GCStats
 
                 string responseBody = await response.Content.ReadAsStringAsync(ct);
                 response.EnsureSuccessStatusCode();
+                _logger.LogInformation($"ResponseBody: {responseBody}");
 
                 using JsonDocument doc = JsonDocument.Parse(responseBody);
                 int count = doc.RootElement.GetArrayLength();
@@ -135,8 +136,8 @@ namespace GCStats
                         subjectFieldBuffer.Add(item.GetProperty("subject").ValueKind == JsonValueKind.Null ? null : item.GetProperty("subject").ToString());
                         statusFieldBuffer.Add(item.GetProperty("status").ValueKind == JsonValueKind.Null ? null : item.GetProperty("status").ToString());
                         createdAtFieldBuffer.Add(DateTime.Parse(item.GetProperty("created_at").GetString()!));
-                        resolutionCodeFieldBuffer.Add(item.GetProperty("custom_fields").GetProperty("cf_resolution_code").ToString());
-                        subTypesFieldBuffer.Add(item.GetProperty("custom_fields").GetProperty("cf_sub_types").ToString());
+                        resolutionCodeFieldBuffer.Add(item.GetProperty("custom_fields").GetProperty("cf_resolution_code").ValueKind == JsonValueKind.Null ? null : item.GetProperty("custom_fields").GetProperty("cf_resolution_code").ToString());
+                        subTypesFieldBuffer.Add(item.GetProperty("custom_fields").GetProperty("cf_sub_types").ValueKind == JsonValueKind.Null ? null : item.GetProperty("custom_fields").GetProperty("cf_sub_types").ToString());
                         snapshotDateBuffer.Add(snapshotDate);
                         updatedAtFieldBuffer.Add(item.GetProperty("updated_at").ValueKind == JsonValueKind.Null ? null : DateTime.Parse(item.GetProperty("updated_at").GetString()!));
                         dueByFieldBuffer.Add(item.GetProperty("due_by").ValueKind == JsonValueKind.Null ? null : DateTime.Parse(item.GetProperty("due_by").GetString()!));
