@@ -51,7 +51,10 @@ namespace GCStats
                          CreatedAt,
                          ResolutionCode,
                          SubTypes,
-                         SnapshotDate
+                         SnapshotDate,
+                         UpdatedAt,
+                         DueBy,
+                         FrDueBy
                      )
                      FROM '{blobUrl}'
                      WITH (
