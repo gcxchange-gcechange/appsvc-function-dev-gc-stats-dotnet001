@@ -74,9 +74,9 @@ namespace GCStats
             var resolutionCodeField = new DataField<string>("ResolutionCode");
             var subTypesField = new DataField<string>("SubTypes");
             var snapshotDateField = new DataField<DateTime>("SnapshotDate");
-            var updatedAtField = new DataField<DateTime?>("UpdatedAt");
-            var dueByField = new DataField<DateTime?>("DueBy");
-            var frDueByField = new DataField<DateTime?>("FrDueBy");
+            var updatedAtField = new DataField<DateTime>("UpdatedAt");
+            var dueByField = new DataField<DateTime>("DueBy");
+            var frDueByField = new DataField<DateTime>("FrDueBy");
 
             // Create the schema
             var ticketsSchema = new ParquetSchema(ticketIdField, productIdField, subjectField, statusField,  createdAtField, resolutionCodeField, subTypesField, snapshotDateField, updatedAtField, dueByField, frDueByField);
@@ -91,9 +91,9 @@ namespace GCStats
             var resolutionCodeFieldBuffer = new List<string?>(Globals.RowGroupBatchSize);
             var subTypesFieldBuffer = new List<string?>(Globals.RowGroupBatchSize);
             var snapshotDateBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
-            var updatedAtFieldBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
-            var dueByFieldBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
-            var frDueByFieldBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
+            var updatedAtFieldBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
+            var dueByFieldBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
+            var frDueByFieldBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
 
 
             var blobName = $"{TicketsContainerName}-{DateTime.UtcNow.ToString(Globals.BlobDateFormat)}.parquet";
@@ -139,9 +139,9 @@ namespace GCStats
                         resolutionCodeFieldBuffer.Add(item.GetProperty("custom_fields").GetProperty("cf_resolution_code").ValueKind == JsonValueKind.Null ? null : item.GetProperty("custom_fields").GetProperty("cf_resolution_code").ToString());
                         subTypesFieldBuffer.Add(item.GetProperty("custom_fields").GetProperty("cf_sub_types").ValueKind == JsonValueKind.Null ? null : item.GetProperty("custom_fields").GetProperty("cf_sub_types").ToString());
                         snapshotDateBuffer.Add(snapshotDate);
-                        updatedAtFieldBuffer.Add(item.GetProperty("updated_at").ValueKind == JsonValueKind.Null ? null : DateTime.Parse(item.GetProperty("updated_at").GetString()!));
-                        dueByFieldBuffer.Add(item.GetProperty("due_by").ValueKind == JsonValueKind.Null ? null : DateTime.Parse(item.GetProperty("due_by").GetString()!));
-                        frDueByFieldBuffer.Add(item.GetProperty("fr_due_by").ValueKind == JsonValueKind.Null ? null : DateTime.Parse(item.GetProperty("fr_due_by").GetString()!));
+                        updatedAtFieldBuffer.Add(DateTime.Parse(item.GetProperty("updated_at").GetString()!));
+                        dueByFieldBuffer.Add(DateTime.Parse(item.GetProperty("due_by").GetString()!));
+                        frDueByFieldBuffer.Add(DateTime.Parse(item.GetProperty("fr_due_by").GetString()!));
                     }
 
                     if (ticketIdFieldBuffer.Count >= Globals.RowGroupBatchSize)
