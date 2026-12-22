@@ -11,8 +11,8 @@ using System.Globalization;
 namespace GCStats
 {
     public record CommunityRecord(
-        string Id, 
-        string DisplayName, 
+        string Id,
+        string DisplayName,
         UserRecord[] OwnerList,
         UserRecord[] MemberList,
         SensitivityLabelRecord SensitivityLabel,
@@ -68,7 +68,7 @@ namespace GCStats
                 var webUrlField = new DataField<string>("WebUrl");
                 var sensitivityLabelIdField = new DataField<string>("SensitivityLabelId");
                 var creationDateField = new DataField<DateTime>("CreationDate");
-                var lastActivityDateField = new DataField<DateTime>("LastActivityDate");
+                var lastActivityDateField = new DataField<DateTime?>("LastActivityDate");
                 var lastActivityDateSharePointField = new DataField<DateTime?>("LastActivityDateSharePoint");
                 var lastActivityDateTeamsField = new DataField<DateTime?>("LastActivityDateTeams");
                 var lastActivityDateMembershipChangeField = new DataField<DateTime?>("LastActivityDateMembershipChange");
@@ -120,7 +120,7 @@ namespace GCStats
                     var webUrlBuffer = new List<string>(Globals.RowGroupBatchSize);
                     var sensitivityLabelIdBuffer = new List<string>(Globals.RowGroupBatchSize);
                     var creationDateBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
-                    var lastActivityDateBuffer = new List<DateTime>(Globals.RowGroupBatchSize);
+                    var lastActivityDateBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
                     var lastActivityDateSharePointBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
                     var lastActivityDateTeamsBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
                     var lastActivityDateMembershipChangeBuffer = new List<DateTime?>(Globals.RowGroupBatchSize);
@@ -231,7 +231,7 @@ namespace GCStats
 
                                 if (group.Id != null && !exceptionGroupsArray.Contains(group.Id))
                                 {
-                                    var lastActivityDate = group.CreatedDateTime?.UtcDateTime ?? DateTime.MinValue;
+                                    var lastActivityDate = group.CreatedDateTime?.UtcDateTime;
                                     Site? site = null;
 
                                     try
@@ -277,8 +277,8 @@ namespace GCStats
                                     {
                                         lastActivitySP = (DateTime)sharePointUsageRecord.LastActivityDate;
 
-                                        if (lastActivitySP > lastActivityDate)
-                                            lastActivityDate = (DateTime)lastActivitySP;
+                                        if (lastActivityDate == null || lastActivitySP > lastActivityDate)
+                                            lastActivityDate = lastActivitySP;
                                     }
 
 
@@ -286,7 +286,7 @@ namespace GCStats
                                     {
                                         lastActivityMembership = membershipChangeDate;
 
-                                        if (membershipChangeDate > lastActivityDate)
+                                        if (lastActivityDate == null || membershipChangeDate > lastActivityDate)
                                             lastActivityDate = membershipChangeDate;
                                     }
 
@@ -300,7 +300,7 @@ namespace GCStats
                                     lastActivityDateBuffer.Add(lastActivityDate);
                                     lastActivityDateSharePointBuffer.Add(lastActivitySP);
                                     lastActivityDateTeamsBuffer.Add(lastActivityTeams);
-                                    lastActivityDateMembershipChangeBuffer.Add(lastActivityMembership ?? null);
+                                    lastActivityDateMembershipChangeBuffer.Add(lastActivityMembership);
                                     ownerCountBuffer.Add(owners.Length);
                                     memberCountBuffer.Add(members.Length);
                                     visibilityBuffer.Add(group.Visibility ?? string.Empty);
@@ -479,7 +479,7 @@ namespace GCStats
             if (auditsPage is null)
                 return result;
 
-            string[] targetedActivity = 
+            string[] targetedActivity =
             {
                 "Add member to group",
                 "Remove member from group",
