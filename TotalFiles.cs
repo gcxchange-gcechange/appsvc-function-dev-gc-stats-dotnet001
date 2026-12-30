@@ -236,9 +236,10 @@ public class TotalFiles : IJob
                 {
                     ct.ThrowIfCancellationRequested();
 
-                    int from = 0;
-                    long total = 0;
-                    bool moreResultsAvailable;
+                    long lastDocId = 0;
+                    long monthCount = 0;
+                    long? expectedTotal = null;
+                    bool hasHits;
 
                     var startCreation = monthStart.ToString("yyyy-MM-ddTHH:mm:ss");
                     var endCreation = monthEnd.ToString("yyyy-MM-ddTHH:mm:ss");
@@ -249,61 +250,64 @@ public class TotalFiles : IJob
                     {
                         ct.ThrowIfCancellationRequested();
 
+                        var previousDocId = lastDocId;
+
                         var searchResponse = await graphClient.Search.Query.PostAsQueryPostResponseAsync(
                             new QueryPostRequestBody
                             {
                                 Requests = new List<SearchRequest>
                                 {
-                            new SearchRequest
-                            {
-                                EntityTypes = new List<EntityType?> { EntityType.ListItem },
-                                Region = "CAN",
-                                Query = new SearchQuery
-                                {
-                                    QueryString = $"isDocument=true AND Created:{startCreation}..{endCreation} AND NOT FileExtension:aspx AND NOT Author:\"System Account\""
-                                },
-                                Fields = new List<string>
-                                {
-                                    "UniqueId",
-                                    "SiteId",
-                                    "WebId",
-                                    "ListId",
-                                    "ListItemId",
-                                    "Path",
-                                    "FileName",
-                                    "FileExtension",
-                                    "Title",
-                                    "SPWebUrl",
-                                    "SPSiteUrl",
-                                    "SiteTitle",
-                                    "Created",
-                                    "LastModifiedTime",
-                                    "Author",
-                                    "EditorOWSUSER",
-                                    "ViewsLifeTime",
-                                    "ViewsLifeTimeUniqueUsers",
-                                    "ViewsLast1Days",
-                                    "ViewsLast2Days",
-                                    "ViewsLast3Days",
-                                    "ViewsLast4Days",
-                                    "ViewsLast5Days",
-                                    "ViewsLast6Days",
-                                    "ViewsLast7Days",
-                                    "ViewsLastMonths1",
-                                    "ViewsLastMonths2",
-                                    "ViewsLastMonths3",
-                                },
-                                From = from,
-                                Size = PageSize,
-                                SortProperties = new List<SortProperty>
-                                {
-                                    new SortProperty
+                                    new SearchRequest
                                     {
-                                        Name = "ViewsLifeTime",
-                                        IsDescending = true
+                                        EntityTypes = new List<EntityType?> { EntityType.ListItem },
+                                        Region = "CAN",
+                                        Query = new SearchQuery
+                                        {
+                                            QueryString = $"isDocument=true AND Created:{startCreation}..{endCreation} AND NOT FileExtension:aspx AND NOT Author:\"System Account\" AND IndexDocId>{lastDocId}"
+                                        },
+                                        Fields = new List<string>
+                                        {
+                                            "DocId",
+                                            "UniqueId",
+                                            "SiteId",
+                                            "WebId",
+                                            "ListId",
+                                            "ListItemId",
+                                            "Path",
+                                            "FileName",
+                                            "FileExtension",
+                                            "Title",
+                                            "SPWebUrl",
+                                            "SPSiteUrl",
+                                            "SiteTitle",
+                                            "Created",
+                                            "LastModifiedTime",
+                                            "Author",
+                                            "EditorOWSUSER",
+                                            "ViewsLifeTime",
+                                            "ViewsLifeTimeUniqueUsers",
+                                            "ViewsLast1Days",
+                                            "ViewsLast2Days",
+                                            "ViewsLast3Days",
+                                            "ViewsLast4Days",
+                                            "ViewsLast5Days",
+                                            "ViewsLast6Days",
+                                            "ViewsLast7Days",
+                                            "ViewsLastMonths1",
+                                            "ViewsLastMonths2",
+                                            "ViewsLastMonths3",
+                                        },
+                                        From = 0,
+                                        Size = PageSize,
+                                        SortProperties = new List<SortProperty>
+                                        {
+                                            new SortProperty
+                                            {
+                                                Name = "DocId",
+                                                IsDescending = false
+                                            }
+                                        }
                                     }
-                                }
-                            }
                                 }
                             },
                             cancellationToken: ct
@@ -312,9 +316,10 @@ public class TotalFiles : IJob
                         var container = searchResponse?.Value?.FirstOrDefault()?.HitsContainers?.FirstOrDefault();
 
                         var hits = container?.Hits ?? new List<SearchHit>();
+                        hasHits = hits.Count > 0;
+                        monthCount += hits.Count;
                         runningTotal += hits.Count;
-                        total = container?.Total ?? 0;
-                        moreResultsAvailable = container?.MoreResultsAvailable ?? false;
+                        expectedTotal ??= container?.Total ?? 0; 
 
                         foreach (var hit in hits)
                         {
@@ -362,6 +367,8 @@ public class TotalFiles : IJob
 
                                 snapshotDateBuffer.Add(snapshotDate);
 
+                                lastDocId = long.Parse(Globals.GetField(fields, "DocId"));
+
                                 if (idBuffer.Count >= Globals.RowGroupBatchSize)
                                 {
                                     await FlushBatchAsync();
@@ -369,12 +376,15 @@ public class TotalFiles : IJob
                             }
                         }
 
-                        if (hits.Count == 0) break;
-                        from += hits.Count;
+                        if (hasHits && lastDocId <= previousDocId)
+                            throw new InvalidOperationException($"Paging did not advance past DocId {previousDocId} for {monthStart:yyyy-MM}");
                     }
-                    while (moreResultsAvailable && from < total);
+                    while (hasHits);
 
-                    _logger.LogInformation($"Found {total} files for {monthStart:yyyy-MM}");
+                    _logger.LogInformation($"Found {monthCount} files for {monthStart:yyyy-MM}");
+
+                    if (monthCount != expectedTotal)
+                        _logger.LogWarning($"Count mismatch for {monthStart:yyyy-MM}: expected {expectedTotal}, received {monthCount}");
                 }
 
                 _logger.LogInformation($"Processed {runningTotal} total files");

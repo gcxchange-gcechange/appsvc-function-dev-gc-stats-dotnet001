@@ -240,9 +240,10 @@ namespace GCStats
                     {
                         ct.ThrowIfCancellationRequested();
 
-                        int from = 0;
-                        long total = 0;
-                        bool moreResultsAvailable;
+                        long lastDocId = 0;
+                        long monthCount = 0;
+                        long? expectedTotal = null;
+                        bool hasHits;
 
                         var startCreation = monthStart.ToString("yyyy-MM-ddTHH:mm:ss");
                         var endCreation = monthEnd.ToString("yyyy-MM-ddTHH:mm:ss");
@@ -252,6 +253,8 @@ namespace GCStats
                         do
                         {
                             ct.ThrowIfCancellationRequested();
+
+                            var previousDocId = lastDocId;
 
                             var searchResponse = await graphClient.Search.Query.PostAsQueryPostResponseAsync(
                                 new QueryPostRequestBody
@@ -264,10 +267,11 @@ namespace GCStats
                                             Region = "CAN",
                                             Query = new SearchQuery
                                             {
-                                                QueryString = $"FileExtension:aspx AND NOT Author:\"System Account\" AND Created:{startCreation}..{endCreation}"
+                                                QueryString = $"FileExtension:aspx AND NOT Author:\"System Account\" AND Created:{startCreation}..{endCreation} AND IndexDocId>{lastDocId}"
                                             },
                                             Fields = new List<string>
                                             {
+                                                "DocId",
                                                 "UniqueId",
                                                 "SiteId",
                                                 "WebId",
@@ -298,14 +302,14 @@ namespace GCStats
                                                 "ViewsLastMonths2",
                                                 "ViewsLastMonths3",
                                             },
-                                            From = from,
+                                            From = 0,
                                             Size = PageSize,
                                             SortProperties = new List<SortProperty>
                                             {
                                                 new SortProperty
                                                 {
-                                                    Name = "ViewsLifeTime",
-                                                    IsDescending = true
+                                                    Name = "DocId",
+                                                    IsDescending = false
                                                 }
                                             }
                                         }
@@ -317,9 +321,10 @@ namespace GCStats
                             var container = searchResponse?.Value?.FirstOrDefault()?.HitsContainers?.FirstOrDefault();
 
                             var hits = container?.Hits ?? new List<SearchHit>();
+                            hasHits = hits.Count > 0;
+                            monthCount += hits.Count;
                             runningTotal += hits.Count;
-                            total = container?.Total ?? 0;
-                            moreResultsAvailable = container?.MoreResultsAvailable ?? false;
+                            expectedTotal ??= container?.Total ?? 0;
 
                             foreach (var hit in hits)
                             {
@@ -368,6 +373,8 @@ namespace GCStats
 
                                     snapshotDateBuffer.Add(snapshotDate);
 
+                                    lastDocId = long.Parse(Globals.GetField(fields, "DocId"));
+
                                     if (idBuffer.Count >= Globals.RowGroupBatchSize)
                                     {
                                         await FlushBatchAsync();
@@ -375,12 +382,15 @@ namespace GCStats
                                 }
                             }
 
-                            if (hits.Count == 0) break;
-                            from += hits.Count;
+                            if (hasHits && lastDocId <= previousDocId)
+                                throw new InvalidOperationException($"Paging did not advance past DocId {previousDocId} for {monthStart:yyyy-MM}");
                         }
-                        while (moreResultsAvailable && from < total);
+                        while (hasHits);
 
-                        _logger.LogInformation($"Found {total} pages for {monthStart:yyyy-MM}");
+                        _logger.LogInformation($"Found {monthCount} pages for {monthStart:yyyy-MM}");
+
+                        if (monthCount != expectedTotal)
+                            _logger.LogWarning($"Count mismatch for {monthStart:yyyy-MM}: expected {expectedTotal}, received {monthCount}");
                     }
 
                     _logger.LogInformation($"Processed {runningTotal} total pages");
