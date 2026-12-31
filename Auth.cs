@@ -104,29 +104,13 @@ namespace GCStats
             var clientSecretCredential = new ClientSecretCredential(tenantId, clientId, secret.Value, optionsToken);
             var maxRetries = 10;
 
-            var retryOption = new RetryHandlerOption
-            {
-                MaxRetry = maxRetries,
-                ShouldRetry = (delay, attempt, response) =>
-                {
-                    if (response == null)
-                        return false;
-
-                    var shouldRetry = response.StatusCode == System.Net.HttpStatusCode.TooManyRequests ||
-                                    response.StatusCode == System.Net.HttpStatusCode.ServiceUnavailable ||
-                                    response.StatusCode == System.Net.HttpStatusCode.GatewayTimeout;
-
-                    if (shouldRetry)
-                        log.LogWarning($"Graph ({response.StatusCode}) - Retrying request (Attempt {attempt + 1} of {maxRetries}). Waiting {delay} seconds...");
-
-                    return shouldRetry;
-                }
-            };
+            var retryOption = new RetryHandlerOption { MaxRetry = maxRetries };
 
             var handlers = GraphClientFactory.CreateDefaultHandlers().ToList();
+            var index = handlers.FindIndex(h => h is Microsoft.Kiota.Http.HttpClientLibrary.Middleware.RetryHandler);
 
-            handlers.RemoveAll(h => h is Microsoft.Kiota.Http.HttpClientLibrary.Middleware.RetryHandler);
-            handlers.Add(new Microsoft.Kiota.Http.HttpClientLibrary.Middleware.RetryHandler(retryOption));
+            handlers[index] = new Microsoft.Kiota.Http.HttpClientLibrary.Middleware.RetryHandler(retryOption);
+            handlers.Insert(index + 1, new RetryLoggingHandler(log, maxRetries));
 
             var httpClient = GraphClientFactory.Create(handlers);
 
@@ -259,6 +243,30 @@ namespace GCStats
             var secret = client.GetSecret(secName);
 
             return secret.Value.Value;
+        }
+    }
+
+    public class RetryLoggingHandler : DelegatingHandler
+    {
+        private readonly ILogger _log;
+        private readonly int _maxRetries;
+
+        public RetryLoggingHandler(ILogger log, int maxRetries)
+        {
+            _log = log;
+            _maxRetries = maxRetries;
+        }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var retry = request.Headers.TryGetValues("Retry-Attempt", out var values) ? int.Parse(values.Last()) : 0;
+
+            var response = await base.SendAsync(request, cancellationToken);
+
+            if ((int)response.StatusCode is 429 or 503 or 504)
+                _log.LogWarning($"Graph returned {response.StatusCode} on retry {retry} of {_maxRetries} (0 = original request). Retry-After: {response.Headers.RetryAfter?.ToString() ?? "none"}");
+
+            return response;
         }
     }
 }
