@@ -25,7 +25,15 @@ namespace GCStats
 
             _logger.LogInformation($"Starting {jobName}");
 
-            await job.RunAsync(ctx.CancellationToken);
+            try
+            {
+                await job.RunAsync(ctx.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"Error running job {jobName}: {ex.Message}");
+                throw;
+            }
 
             _logger.LogInformation($"Finished {jobName}");
         }
